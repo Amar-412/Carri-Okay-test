@@ -1,69 +1,164 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { configureFetchWithAuth } from "../utils/fetchWithAuth";
 
 const AuthContext = createContext();
 
-const ROLES = {
-  ADMIN: 'ADMIN',
-  USER: 'USER'
+export const ROLES = {
+  ADMIN: "ADMIN",
+  USER: "USER"
 };
 
-const mockUsers = [];
+function getFirstDefined(...values) {
+  return values.find((value) => value !== undefined && value !== null);
+}
+
+function normalizeRole(roleValue) {
+  if (!roleValue) return null;
+  const normalized = String(roleValue).toUpperCase();
+  if (normalized.includes("ADMIN")) return ROLES.ADMIN;
+  if (normalized.includes("USER")) return ROLES.USER;
+  return normalized;
+}
+
+function decodeJwtPayload(token) {
+  if (!token || typeof token !== "string" || !token.includes(".")) {
+    return null;
+  }
+
+  try {
+    const payload = token.split(".")[1];
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    return JSON.parse(atob(padded));
+  } catch {
+    return null;
+  }
+}
 
 export function AuthProvider({ children }) {
+
+  const [token, setToken] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [role, setRole] = useState(null);
 
-  const register = (userData) => {
-    if (!userData || typeof userData !== 'object') {
-      return { success: false, error: 'Invalid registration data' };
-    }
-    const { name, email, password, role: userRole } = userData;
-    if (!email || !password) {
-      return { success: false, error: 'Email and password are required' };
-    }
-    const emailTrimmed = String(email).trim();
-    if (mockUsers.some(u => u.email === emailTrimmed)) {
-      return { success: false, error: 'An account with this email already exists' };
-    }
-    const newUser = {
-      id: Date.now().toString(),
-      name: name ? String(name).trim() : '',
-      email: emailTrimmed,
-      password,
-      role: userRole === ROLES.ADMIN ? ROLES.ADMIN : ROLES.USER
-    };
-    mockUsers.push(newUser);
-    return { success: true, user: newUser };
-  };
-
-  const login = (email, password) => {
-    if (!email || !password) {
-      return { success: false, error: 'Email and password are required' };
-    }
-    const emailTrimmed = typeof email === 'string' ? email.trim() : '';
-    const user = mockUsers.find(
-      u => u.email === emailTrimmed && u.password === password
-    );
-    if (user) {
-      setCurrentUser(user);
-      setRole(user.role);
-      return { success: true, user };
-    }
-    return { success: false, error: 'Invalid email or password' };
-  };
-
-  const logout = () => {
+  const logout = useCallback(() => {
+    setToken(null);
     setCurrentUser(null);
     setRole(null);
+  }, []);
+
+  useEffect(() => {
+    configureFetchWithAuth({
+      getToken: () => token,
+      onUnauthorized: () => {
+        if (token) {
+          logout();
+        }
+      }
+    });
+  }, [token, logout]);
+
+  const login = async (email, password) => {
+    const res = await fetch("http://localhost:8080/api/auth/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ email, password })
+    });
+
+    let data = {};
+    try {
+      data = await res.json();
+    } catch {
+      data = {};
+    }
+
+    if (!res.ok) {
+      throw new Error(data.message || "Login failed");
+    }
+
+    const resolvedToken = getFirstDefined(
+      data?.token,
+      data?.jwt,
+      data?.accessToken,
+      data?.access_token
+    );
+
+    if (!resolvedToken) {
+      throw new Error("Login succeeded but token was missing");
+    }
+
+    const decodedPayload = decodeJwtPayload(resolvedToken);
+
+    const userFromPayload =
+      data?.user && typeof data.user === "object"
+        ? data.user
+        : {};
+
+    const userFromRoot =
+      data && typeof data === "object"
+        ? data
+        : {};
+
+    const resolvedUserId = getFirstDefined(
+      userFromPayload.id,
+      userFromPayload.userId,
+      userFromPayload.uid,
+      userFromRoot.id,
+      userFromRoot.userId,
+      userFromRoot.uid,
+      decodedPayload?.id,
+      decodedPayload?.userId,
+      decodedPayload?.uid,
+      decodedPayload?.sub
+    );
+
+    const roleFromJwt = Array.isArray(decodedPayload?.roles)
+      ? decodedPayload.roles[0]
+      : decodedPayload?.role;
+
+    const resolvedRole = normalizeRole(
+      getFirstDefined(userFromPayload.role, userFromRoot.role, roleFromJwt)
+    );
+
+    const loggedInUser = {
+      ...userFromRoot,
+      ...userFromPayload,
+      id: resolvedUserId ?? null,
+      userId:
+        getFirstDefined(userFromPayload.userId, userFromRoot.userId) ??
+        resolvedUserId ??
+        null,
+      name:
+        getFirstDefined(userFromPayload.name, userFromRoot.name, decodedPayload?.name) ??
+        "",
+      email:
+        getFirstDefined(userFromPayload.email, userFromRoot.email, decodedPayload?.email, email) ??
+        ""
+    };
+
+    setToken(resolvedToken);
+    setCurrentUser(loggedInUser);
+    setRole(resolvedRole);
+
+    return {
+      token: resolvedToken,
+      user: loggedInUser,
+      role: resolvedRole
+    };
   };
 
   const value = {
+    token,
+    login,
     currentUser,
     role,
-    login,
-    register,
+    setToken,
+    setCurrentUser,
+    setRole,
     logout,
-    isAuthenticated: !!currentUser,
+    isAuthenticated: !!token,
     isAdmin: role === ROLES.ADMIN,
     isUser: role === ROLES.USER
   };
@@ -76,11 +171,12 @@ export function AuthProvider({ children }) {
 }
 
 export function useAuth() {
+
   const context = useContext(AuthContext);
+
   if (!context) {
-    throw new Error('useAuth must be used within AuthProvider');
+    throw new Error("useAuth must be used within AuthProvider");
   }
+
   return context;
 }
-
-export { ROLES };

@@ -1,13 +1,36 @@
-import { useState } from 'react';
-import { counsellors } from '../data/counsellors';
+import { useEffect, useState } from 'react';
 import { sessionTypes } from '../data/sessionTypes';
 import { timeSlots } from '../data/timeSlots';
+import { useAuth } from '../contexts/AuthContext';
 import Card from '../components/Card';
+import ProtectedBlur from '../components/ProtectedBlur';
+import { fetchWithAuth } from '../utils/fetchWithAuth';
 import './Counseling.css';
 
 const BOOKING_STEPS = ['date', 'time', 'session', 'confirm'];
 
+const COUNSELLORS_API = 'http://localhost:8080/api/counsellors';
+const getUserId = (user) => user?.id ?? user?.userId ?? user?.uid ?? null;
+
+function normalizeCounsellorExpertise(raw) {
+  if (typeof raw === 'string') {
+    return raw.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  if (Array.isArray(raw)) {
+    return raw;
+  }
+  return [];
+}
+
+function normalizeCounsellorForUi(c) {
+  return { ...c, expertise: normalizeCounsellorExpertise(c.expertise) };
+}
+
 function Counseling() {
+  const { currentUser, token, logout } = useAuth();
+  const currentUserId = getUserId(currentUser);
+  const [counsellors, setCounsellors] = useState([]);
+  const [bookingError, setBookingError] = useState('');
   const [selectedCounsellor, setSelectedCounsellor] = useState(null);
   const [bookingStep, setBookingStep] = useState(0);
   const [formData, setFormData] = useState({
@@ -17,19 +40,110 @@ function Counseling() {
     topic: ''
   });
 
-  const handleScheduleClick = (counsellor) => {
-    setSelectedCounsellor(counsellor);
-    setBookingStep(0);
-    setFormData({ date: '', time: '', sessionType: '', topic: '' });
-  };
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await fetchWithAuth(COUNSELLORS_API, {}, token);
+        if (res.status === 401) {
+          logout();
+          throw new Error('Unauthorized');
+        }
+        if (!res.ok) throw new Error('Failed to load counsellors');
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : [];
+        if (!cancelled) {
+          setCounsellors(list.map(normalizeCounsellorForUi));
+        }
+      } catch {
+        if (!cancelled) setCounsellors([]);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, logout]);
 
-  const handleFormSubmit = (e) => {
-    e.preventDefault();
-    if (bookingStep < BOOKING_STEPS.length - 1) return;
-    alert('Session booking confirmed (UI only - no data storage)');
+  const handleModalClose = () => {
     setSelectedCounsellor(null);
     setBookingStep(0);
+    setBookingError('');
+  };
+
+  const handleScheduleClick = (counsellor) => {
+    setSelectedCounsellor(normalizeCounsellorForUi(counsellor));
+    setBookingStep(0);
     setFormData({ date: '', time: '', sessionType: '', topic: '' });
+    setBookingError('');
+  };
+
+  const handleFormSubmit = async (e) => {
+    e.preventDefault();
+    if (bookingStep < BOOKING_STEPS.length - 1) return;
+    setBookingError('');
+
+    if (!currentUser) {
+      setBookingError('Please login first');
+      return;
+    }
+
+    const counsellorId = selectedCounsellor?.id;
+
+    if (!currentUserId || !counsellorId) {
+      setBookingError('Missing booking details. Please try again.');
+      return;
+    }
+
+    try {
+      const res = await fetchWithAuth(
+        `http://localhost:8080/api/bookings/${counsellorId}`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            date: formData.date,
+            time: formData.time
+          })
+        },
+        token
+      );
+
+      if (res.status === 401) {
+        logout();
+        setBookingError('Session expired. Please login again.');
+        return;
+      }
+
+      if (!res.ok) {
+        let errMsg = 'Booking failed';
+        try {
+          const text = await res.text();
+          if (text) {
+            try {
+              const errBody = JSON.parse(text);
+              errMsg =
+                errBody.message ||
+                errBody.error ||
+                (typeof errBody === 'string' ? errBody : errMsg);
+            } catch {
+              errMsg = text;
+            }
+          }
+        } catch {
+          /* keep default */
+        }
+        setBookingError(errMsg);
+        return;
+      }
+
+      alert('Booking Confirmed');
+      setSelectedCounsellor(null);
+      setBookingStep(0);
+      setFormData({ date: '', time: '', sessionType: '', topic: '' });
+      setBookingError('');
+    } catch (err) {
+      setBookingError(err?.message || 'Something went wrong');
+    }
   };
 
   const handleInputChange = (e) => {
@@ -66,6 +180,7 @@ function Counseling() {
   };
 
   return (
+    <ProtectedBlur>
     <div className="counseling-page">
       <div className="container">
         <section className="counseling-header">
@@ -111,11 +226,11 @@ function Counseling() {
 
         {selectedCounsellor && (
           <section className="scheduling-modal">
-            <div className="modal-overlay" onClick={() => { setSelectedCounsellor(null); setBookingStep(0); }}></div>
+            <div className="modal-overlay" onClick={handleModalClose}></div>
             <div className="modal-content booking-modal">
               <div className="modal-header">
                 <h2>Book Session with {selectedCounsellor.name}</h2>
-                <button className="modal-close" onClick={() => { setSelectedCounsellor(null); setBookingStep(0); }}>×</button>
+                <button className="modal-close" onClick={handleModalClose}>×</button>
               </div>
               <div className="booking-steps-indicator">
                 {BOOKING_STEPS.map((step, idx) => (
@@ -125,6 +240,9 @@ function Counseling() {
                 ))}
               </div>
               <form onSubmit={handleFormSubmit} className="scheduling-form">
+                {bookingError && (
+                  <p className="page-subtitle" role="alert">{bookingError}</p>
+                )}
                 {BOOKING_STEPS[bookingStep] === 'date' && (
                   <div className="form-step">
                     <div className="form-group">
@@ -205,7 +323,7 @@ function Counseling() {
                   </div>
                 )}
                 <div className="form-actions">
-                  <button type="button" className="btn btn-outline" onClick={bookingStep === 0 ? () => setSelectedCounsellor(null) : handleBack}>
+                  <button type="button" className="btn btn-outline" onClick={bookingStep === 0 ? handleModalClose : handleBack}>
                     {bookingStep === 0 ? 'Cancel' : 'Back'}
                   </button>
                   {bookingStep < BOOKING_STEPS.length - 1 ? (
@@ -224,6 +342,7 @@ function Counseling() {
         )}
       </div>
     </div>
+    </ProtectedBlur>
   );
 }
 

@@ -44,15 +44,19 @@ function Navbar() {
   const mobileNavContent = (
     <>
       <Link to="/" className="navbar-mobile-link" onClick={closeMobileMenu}>Home</Link>
-      <Link to="/career-paths" className="navbar-mobile-link" onClick={closeMobileMenu}>Career Paths</Link>
-      <Link to="/career-quiz" className="navbar-mobile-link" onClick={closeMobileMenu}>Career Quiz</Link>
-      <Link to="/counseling" className="navbar-mobile-link" onClick={closeMobileMenu}>Counseling</Link>
-      <Link to="/resources" className="navbar-mobile-link" onClick={closeMobileMenu}>Resources</Link>
-      {isAuthenticated && (
+      {!isAdmin && (
+        <>
+          <Link to="/career-paths" className="navbar-mobile-link" onClick={closeMobileMenu}>Career Paths</Link>
+          <Link to="/career-quiz" className="navbar-mobile-link" onClick={closeMobileMenu}>Career Quiz</Link>
+          <Link to="/counseling" className="navbar-mobile-link" onClick={closeMobileMenu}>Counseling</Link>
+          <Link to="/resources" className="navbar-mobile-link" onClick={closeMobileMenu}>Resources</Link>
+        </>
+      )}
+      {isAuthenticated && !isAdmin && (
         <Link to="/dashboard" className="navbar-mobile-link" onClick={closeMobileMenu}>Dashboard</Link>
       )}
       {isAdmin && (
-        <Link to="/admin" className="navbar-mobile-link" onClick={closeMobileMenu}>Admin</Link>
+        <Link to="/admin" className="navbar-mobile-link" onClick={closeMobileMenu}>Admin Dashboard</Link>
       )}
       {isAuthenticated ? (
         <button
@@ -88,15 +92,19 @@ function Navbar() {
 
             <ul className="navbar-menu">
               <li><Link to="/" className="navbar-link">Home</Link></li>
-              <li><Link to="/career-paths" className="navbar-link">Career Paths</Link></li>
-              <li><Link to="/career-quiz" className="navbar-link">Career Quiz</Link></li>
-              <li><Link to="/counseling" className="navbar-link">Counseling</Link></li>
-              <li><Link to="/resources" className="navbar-link">Resources</Link></li>
-              {isAuthenticated && (
+              {!isAdmin && (
+                <>
+                  <li><Link to="/career-paths" className="navbar-link">Career Paths</Link></li>
+                  <li><Link to="/career-quiz" className="navbar-link">Career Quiz</Link></li>
+                  <li><Link to="/counseling" className="navbar-link">Counseling</Link></li>
+                  <li><Link to="/resources" className="navbar-link">Resources</Link></li>
+                </>
+              )}
+              {isAuthenticated && !isAdmin && (
                 <li><Link to="/dashboard" className="navbar-link">Dashboard</Link></li>
               )}
               {isAdmin && (
-                <li><Link to="/admin" className="navbar-link">Admin</Link></li>
+                <li><Link to="/admin" className="navbar-link">Admin Dashboard</Link></li>
               )}
               {isAuthenticated ? (
                 <li className="navbar-avatar-container">

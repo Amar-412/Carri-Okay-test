@@ -1,25 +1,40 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
 const ComparisonContext = createContext();
 
 export function ComparisonProvider({ children }) {
-  const [compareCareers, setCompareCareers] = useState([]);
+  const [compareCareers, setCompareCareers] = useState(() => {
+    try {
+      const stored = localStorage.getItem("compareCareers");
+      return stored ? JSON.parse(stored) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    localStorage.setItem("compareCareers", JSON.stringify(compareCareers));
+  }, [compareCareers]);
 
   const addToCompare = (career) => {
     setCompareCareers(prev => {
-      if (prev.some(c => c.id === career.id)) return prev;
-      if (prev.length >= 2) return [prev[1], career];
+      if (prev.find(c => c.id === career.id)) return prev;
+      if (prev.length >= 2) return prev; // max 2
       return [...prev, career];
     });
   };
 
-  const removeFromCompare = (careerId) => {
-    setCompareCareers(prev => prev.filter(c => c.id !== careerId));
+  const removeFromCompare = (id) => {
+    setCompareCareers(prev => prev.filter(c => c.id !== id));
   };
 
-  const clearCompare = () => setCompareCareers([]);
+  const clearCompare = () => {
+    setCompareCareers([]);
+  };
 
-  const isInCompare = (careerId) => compareCareers.some(c => c.id === careerId);
+  const isInCompare = (id) => {
+    return compareCareers.some(c => c.id === id);
+  };
 
   return (
     <ComparisonContext.Provider value={{ compareCareers, addToCompare, removeFromCompare, clearCompare, isInCompare }}>

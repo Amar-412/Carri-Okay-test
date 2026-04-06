@@ -17,7 +17,6 @@ import Counseling from './pages/Counseling';
 import ResourceLibrary from './pages/ResourceLibrary';
 import AdminDashboard from './pages/AdminDashboard';
 import VideoBackground from './components/VideoBackground';
-import { ROLES } from './contexts/AuthContext';
 import './App.css';
 import './styles/global.css';
 
@@ -33,6 +32,7 @@ function AppShell() {
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/auth" element={<Auth />} />
+          <Route path="/login" element={<Auth />} />
           <Route
             path="/dashboard"
             element={
@@ -41,16 +41,58 @@ function AppShell() {
               </ProtectedRoute>
             }
           />
-          <Route path="/career-paths" element={<CareerPaths />} />
-          <Route path="/career-paths/:id" element={<CareerDetail />} />
-          <Route path="/career-quiz" element={<CareerQuiz />} />
-          <Route path="/career-comparison" element={<CareerComparison />} />
-          <Route path="/counseling" element={<Counseling />} />
-          <Route path="/resources" element={<ResourceLibrary />} />
+          <Route
+            path="/career-paths"
+            element={
+              <ProtectedRoute userOnly>
+                <CareerPaths />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/career-paths/:id"
+            element={
+              <ProtectedRoute userOnly>
+                <CareerDetail />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/career-quiz"
+            element={
+              <ProtectedRoute userOnly>
+                <CareerQuiz />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/career-comparison"
+            element={
+              <ProtectedRoute userOnly>
+                <CareerComparison />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/counseling"
+            element={
+              <ProtectedRoute userOnly>
+                <Counseling />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/resources"
+            element={
+              <ProtectedRoute userOnly>
+                <ResourceLibrary />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/admin"
             element={
-              <ProtectedRoute requiredRole={ROLES.ADMIN}>
+              <ProtectedRoute adminOnly>
                 <AdminDashboard />
               </ProtectedRoute>
             }

@@ -3,6 +3,21 @@ import { useComparison } from '../contexts/ComparisonContext';
 import Card from '../components/Card';
 import './CareerComparison.css';
 
+const normalizeStringArray = (value) => {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => String(item).trim())
+      .filter(Boolean);
+  }
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+};
+
 function CareerComparison() {
   const { compareCareers, clearCompare } = useComparison();
 
@@ -24,9 +39,13 @@ function CareerComparison() {
 
   const [careerA, careerB] = compareCareers;
 
-  const allSkills = [...new Set([...careerA.skills, ...careerB.skills])];
-  const skillsA = new Set(careerA.skills);
-  const skillsB = new Set(careerB.skills);
+  const skillsAList = normalizeStringArray(careerA.requiredSkills);
+  const skillsBList = normalizeStringArray(careerB.requiredSkills);
+
+  const allSkills = [...new Set([...skillsAList, ...skillsBList])];
+
+  const skillsA = new Set(skillsAList);
+  const skillsB = new Set(skillsBList);
 
   const comparisonRows = [
     { label: 'Category', a: careerA.category, b: careerB.category },

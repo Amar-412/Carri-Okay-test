@@ -1,14 +1,52 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { quizQuestions } from '../data/quizData';
-import { careers } from '../data/careers';
+import { useAuth } from '../contexts/AuthContext';
 import Card from '../components/Card';
+import ProtectedBlur from '../components/ProtectedBlur';
+import { fetchWithAuth } from '../utils/fetchWithAuth';
 import './CareerQuiz.css';
+
+const getUserId = (user) => user?.id ?? user?.userId ?? user?.uid ?? null;
+
+const normalizeStringArray = (value) => {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => String(item).trim())
+      .filter(Boolean);
+  }
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+};
 
 function CareerQuiz() {
   const [currentStep, setCurrentStep] = useState(0);
   const [answers, setAnswers] = useState({});
   const [showResults, setShowResults] = useState(false);
+  const [careers, setCareers] = useState([]);
+  const { currentUser, token, logout } = useAuth();
+  const currentUserId = getUserId(currentUser);
+
+  useEffect(() => {
+    fetchWithAuth("http://localhost:8080/api/careers", {}, token)
+      .then(res => {
+        if (res.status === 401) {
+          logout();
+          throw new Error('Unauthorized');
+        }
+        if (!res.ok) {
+          throw new Error('Failed to fetch careers');
+        }
+        return res.json();
+      })
+      .then(data => setCareers(Array.isArray(data) ? data : []))
+      .catch(err => console.error(err));
+  }, [token, logout]);
 
   const question = quizQuestions[currentStep];
   const isLastStep = currentStep === quizQuestions.length - 1;
@@ -19,6 +57,34 @@ function CareerQuiz() {
 
   const handleNext = () => {
     if (isLastStep) {
+      const results = calculateResults();
+
+      // send to backend ONLY if user logged in
+      if (currentUserId && results.length > 0) {
+        const careerIds = results.map(r => r.id);
+
+        fetchWithAuth("http://localhost:8080/api/quiz", {
+          method: "POST",
+          body: JSON.stringify({
+            careerIds: careerIds
+          })
+        }, token)
+          .then(res => {
+            if (res.status === 401) {
+              logout();
+              throw new Error('Unauthorized');
+            }
+            if (!res.ok) {
+              throw new Error('Failed to save quiz');
+            }
+            return res.json();
+          })
+          .then(data => {
+            console.log("Quiz saved:", data);
+          })
+          .catch(err => console.error("Quiz save error:", err));
+      }
+
       setShowResults(true);
     } else {
       setCurrentStep(prev => prev + 1);
@@ -32,8 +98,10 @@ function CareerQuiz() {
   };
 
   const calculateResults = () => {
+    if (careers.length === 0) return [];
+
     const careerScores = {};
-    quizQuestions.forEach((q, idx) => {
+    quizQuestions.forEach((q) => {
       const selectedValue = answers[q.id];
       if (!selectedValue) return;
       const selectedOption = q.options.find(o => o.value === selectedValue);
@@ -63,6 +131,7 @@ function CareerQuiz() {
 
   if (showResults) {
     return (
+      <ProtectedBlur>
       <div className="career-quiz-page">
         <div className="container">
           <section className="quiz-header">
@@ -81,7 +150,7 @@ function CareerQuiz() {
                   <div className="result-card-skills">
                     <strong>Key Skills:</strong>
                     <div className="skills-tags">
-                      {career.skills.slice(0, 3).map((skill, idx) => (
+                      {normalizeStringArray(career.requiredSkills).slice(0, 3).map((skill, idx) => (
                         <span key={idx} className="skill-tag">{skill}</span>
                       ))}
                     </div>
@@ -101,10 +170,12 @@ function CareerQuiz() {
           </section>
         </div>
       </div>
+      </ProtectedBlur>
     );
   }
 
   return (
+    <ProtectedBlur>
     <div className="career-quiz-page">
       <div className="container">
         <section className="quiz-header">
@@ -155,7 +226,9 @@ function CareerQuiz() {
         </section>
       </div>
     </div>
+    </ProtectedBlur>
   );
 }
 
 export default CareerQuiz;
+  

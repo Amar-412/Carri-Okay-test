@@ -1,18 +1,136 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { careers } from '../data/careers';
-import { useSavedCareers } from '../contexts/SavedCareersContext';
+import { useAuth } from '../contexts/AuthContext';
 import { useComparison } from '../contexts/ComparisonContext';
 import Card from '../components/Card';
+import ProtectedBlur from '../components/ProtectedBlur';
+import { fetchWithAuth } from '../utils/fetchWithAuth';
 import './CareerPaths.css';
+
+const getUserId = (user) => user?.id ?? user?.userId ?? user?.uid ?? null;
+
+const normalizeStringArray = (value) => {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => String(item).trim())
+      .filter(Boolean);
+  }
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+};
+
+const getSavedCareerId = (item) =>
+  item?.careerId ?? item?.id ?? item?.career?.id ?? null;
 
 function CareerPaths() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const { isSaved, toggleSaved } = useSavedCareers();
+  const [careers, setCareers] = useState([]);
+  const [savedCareerIds, setSavedCareerIds] = useState(new Set());
+  const { currentUser, token, logout } = useAuth();
   const { addToCompare, isInCompare, removeFromCompare, compareCareers } = useComparison();
+  const currentUserId = getUserId(currentUser);
 
-  const categories = ['All', ...new Set(careers.map(c => c.category))];
+  useEffect(() => {
+    fetchWithAuth('http://localhost:8080/api/careers', {}, token)
+      .then(res => {
+        if (res.status === 401) {
+          logout();
+          throw new Error('Unauthorized');
+        }
+        if (!res.ok) {
+          throw new Error('Failed to fetch careers');
+        }
+        return res.json();
+      })
+      .then(data => setCareers(Array.isArray(data) ? data : []))
+      .catch(() => setCareers([]));
+  }, [token, logout]);
+
+  useEffect(() => {
+    if (!currentUserId) return;
+
+    fetchWithAuth('http://localhost:8080/api/saved-careers', {}, token)
+      .then(res => {
+        if (res.status === 401) {
+          logout();
+          throw new Error('Unauthorized');
+        }
+        if (!res.ok) {
+          throw new Error('Failed to fetch saved careers');
+        }
+        return res.json();
+      })
+      .then(data => {
+        const ids = new Set(
+          (Array.isArray(data) ? data : [])
+            .map(getSavedCareerId)
+            .filter((id) => id != null)
+        );
+        setSavedCareerIds(ids);
+      })
+      .catch(err => console.error(err));
+  }, [currentUserId, token, logout]);
+
+  const isSaved = (id) => savedCareerIds.has(id);
+
+  const toggleSaved = async (careerId) => {
+    if (!currentUserId) {
+      alert("Please login to save careers");
+      return;
+    }
+
+    try {
+      if (isSaved(careerId)) {
+        const res = await fetchWithAuth(
+          `http://localhost:8080/api/saved-careers/${careerId}`,
+          { method: 'DELETE' },
+          token
+        );
+
+        if (res.status === 401) {
+          logout();
+          return;
+        }
+
+        if (!res.ok) throw new Error();
+
+        setSavedCareerIds(prev => {
+          const updated = new Set(prev);
+          updated.delete(careerId);
+          return updated;
+        });
+      } else {
+        const res = await fetchWithAuth(
+          `http://localhost:8080/api/saved-careers/${careerId}`,
+          { method: 'POST' },
+          token
+        );
+
+        if (res.status === 401) {
+          logout();
+          return;
+        }
+
+        if (!res.ok) throw new Error();
+
+        setSavedCareerIds(prev => {
+          const updated = new Set(prev);
+          updated.add(careerId);
+          return updated;
+        });
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const categories = ['All', ...new Set((careers || []).map(c => c.category))];
 
   const filteredCareers = careers.filter(career => {
     const matchesSearch = career.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -22,6 +140,7 @@ function CareerPaths() {
   });
 
   return (
+    <ProtectedBlur>
     <div className="career-paths-page">
       <div className="container">
         <section className="career-paths-header">
@@ -92,7 +211,7 @@ function CareerPaths() {
                 <div className="career-path-skills">
                   <h4 className="skills-heading">Required Skills:</h4>
                   <div className="skills-list">
-                    {career.skills.map((skill, idx) => (
+                    {normalizeStringArray(career.requiredSkills).map((skill, idx) => (
                       <span key={idx} className="skill-badge">{skill}</span>
                     ))}
                   </div>
@@ -111,6 +230,7 @@ function CareerPaths() {
         </section>
       </div>
     </div>
+    </ProtectedBlur>
   );
 }
 
