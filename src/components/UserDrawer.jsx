@@ -1,8 +1,8 @@
-import { Link } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
-import './UserDrawer.css';
+import { Link } from "react-router-dom";
+import { useAuth } from "../contexts/AuthContext";
+import "./UserDrawer.css";
 
-function UserDrawer({ isOpen, onClose }) {
+function UserDrawer({ isOpen, onClose, onEditProfile }) {
   const { logout, currentUser } = useAuth();
 
   const handleLogout = () => {
@@ -24,6 +24,16 @@ function UserDrawer({ isOpen, onClose }) {
           </button>
         </div>
         <nav className="drawer-nav">
+          <button
+            className="drawer-item"
+            onClick={() => {
+              onEditProfile();
+              onClose();
+            }}
+          >
+            <span className="drawer-icon">🖼️</span>
+            <span>Edit Profile Pic</span>
+          </button>
           <Link to="/career-quiz" className="drawer-item" onClick={onClose}>
             <span className="drawer-icon">📋</span>
             <span>Take Career Quiz</span>
@@ -38,6 +48,7 @@ function UserDrawer({ isOpen, onClose }) {
               <p className="drawer-user-email">{currentUser.email}</p>
             </div>
           )}
+          
           <button className="drawer-item drawer-logout" onClick={handleLogout}>
             <span className="drawer-icon">🚪</span>
             <span>Logout</span>

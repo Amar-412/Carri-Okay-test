@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import UserDrawer from './UserDrawer';
+import ProfileModal from './ProfileModal';
 import './Navbar.css';
 
 function Navbar() {
   const { theme, toggleTheme } = useTheme();
   const { isAuthenticated, isAdmin, currentUser } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const getInitials = (name) => {
@@ -113,7 +115,15 @@ function Navbar() {
                     onClick={() => setDrawerOpen(true)}
                     aria-label="User menu"
                   >
-                    {getInitials(currentUser?.name)}
+                    {currentUser?.profileImage ? (
+                      <img
+                        src={`http://localhost:8080${currentUser.profileImage}`}
+                        alt={`${currentUser?.name || "User"} avatar`}
+                        className="avatar-img"
+                      />
+                    ) : (
+                      getInitials(currentUser?.name)
+                    )}
                   </button>
                 </li>
               ) : (
@@ -165,7 +175,17 @@ function Navbar() {
       </div>
 
       {isAuthenticated && (
-        <UserDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} />
+        <>
+          <UserDrawer
+            isOpen={drawerOpen}
+            onClose={() => setDrawerOpen(false)}
+            onEditProfile={() => setProfileOpen(true)}
+          />
+          <ProfileModal
+            isOpen={profileOpen}
+            onClose={() => setProfileOpen(false)}
+          />
+        </>
       )}
     </>
   );
